@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="CMakePythonSetting">
+    <option name="pythonIntegrationState" value="YES" />
+  </component>
+  <component name="CMakeWorkspace" PROJECT_DIR="$PROJECT_DIR$" />
+  <component name="CurrentDebugProfile">
+    <option name="debugProfileId" value="16aed092-e9fe-47b2-b599-c0742910b4fb" />
+  </component>
+  <component name="DebugServers">
+    <config name="Config" />
+  </component>
+</project>

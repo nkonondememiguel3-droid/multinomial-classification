@@ -4,7 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#include "stb/stb_image.h" /* declarations only; the implementation lives in loader.c */
+#include "stb/stb_image.h"
 #include "stb/stb_image_resize2.h"
 
 #if defined(_WIN32)

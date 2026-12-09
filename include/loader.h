@@ -5,6 +5,10 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#define IMG_W 64
+#define IMG_H 64
+#define IMG_C 3
+
 typedef struct
 {
   const char *filename; /* points into the strings arena */

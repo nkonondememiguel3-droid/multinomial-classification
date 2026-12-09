@@ -1,17 +1,12 @@
 #include "loader.h"
 #include "libcsv/csv.h"
+#include "stb/stb_image.h"
+#include "stb/stb_image_resize2.h"
 #include "vmbla.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-
-#define STB_IMAGE_IMPLEMENTATION
-#define STBI_FAILURE_USERMSG
-#include "stb/stb_image.h"
-
-#define STB_IMAGE_RESIZE_IMPLEMENTATION
-#include "stb/stb_image_resize2.h"
 
 #define NUM_COLS 4 /* filename,cat,dog,wild */
 #define CHUNK_SIZE (64 * 1024)
@@ -25,6 +20,7 @@ typedef struct
   size_t row, col, nSamples;
   sample_t cur;
   bool failed;
+  char dir[512];
 } ctx_t;
 
 static void on_field (void *field, size_t len, void *out);
@@ -75,6 +71,20 @@ dataset_load (dataset_t *dataset, const char *filename)
   ctx.samples = &dataset->samples;
   ctx.images = &dataset->images;
   ctx.pixels = &dataset->pixels;
+
+  const char *s1 = strrchr (filename, '/');
+  const char *s2 = strrchr (filename, '\\');
+  const char *sep = s1;
+  if (s2 && (!sep || s2 > sep))
+    sep = s2;
+  size_t dl = sep ? (size_t)(sep - filename) + 1 : 0;
+  if (dl >= sizeof ctx.dir)
+    {
+      fprintf (stderr, "dataset path too long.\n");
+      goto cleanup;
+    }
+  memcpy (ctx.dir, filename, dl);
+  ctx.dir[dl] = '\0';
 
   while ((n = fread (chunk, 1, CHUNK_SIZE, fp)) > 0)
     {
@@ -128,11 +138,6 @@ parse_flag (const char *s, uint8_t *dst)
 void
 dataset_destroy (dataset_t *ds)
 {
-  //   image_t *imgs = (image_t *)ds->images.base;
-  //   size_t n = ds->images.used / sizeof (image_t);
-  //   for (size_t i = 0; i < n; i++)
-  //     stbi_image_free (imgs[i].imgPixel);
-
   arena_destroy (&ds->samples);
   arena_destroy (&ds->strings);
   arena_destroy (&ds->images);
@@ -146,7 +151,7 @@ static void
 on_field (void *field, size_t len, void *out)
 {
   ctx_t *fieldCtx = out;
-  const char *s = (const char *)field;
+  const char *s = field;
 
   if (fieldCtx->failed)
     return;
@@ -216,15 +221,11 @@ on_row (int c, void *out)
   rowCtx->col = 0;
 }
 
-#define IMG_W 64
-#define IMG_H 64
-#define IMG_C 3
-
 static void
 load_image (ctx_t *ctx, const char *filename)
 {
   char path[1024];
-  int len = snprintf (path, sizeof path, "../dataset/train/%s", filename);
+  int len = snprintf (path, sizeof path, "%s%s", ctx->dir, filename);
   if (len < 0 || (size_t)len >= sizeof path)
     {
       fprintf (stderr, "image path too long: %s\n", filename);
