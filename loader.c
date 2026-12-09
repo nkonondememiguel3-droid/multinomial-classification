@@ -3,7 +3,15 @@
 #include "vmbla.h"
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+
+#define STB_IMAGE_IMPLEMENTATION
+#define STBI_FAILURE_USERMSG
+#include "stb/stb_image.h"
+
+#define STB_IMAGE_RESIZE_IMPLEMENTATION
+#include "stb/stb_image_resize2.h"
 
 #define NUM_COLS 4 /* filename,cat,dog,wild */
 #define CHUNK_SIZE (64 * 1024)
@@ -12,6 +20,8 @@ typedef struct
 {
   arena_t *strings;
   arena_t *samples;
+  arena_t *images;
+  arena_t *pixels;
   size_t row, col, nSamples;
   sample_t cur;
   bool failed;
@@ -20,6 +30,7 @@ typedef struct
 static void on_field (void *field, size_t len, void *out);
 static void on_row (int c, void *out);
 static int is_space (unsigned char c);
+static void load_image (ctx_t *ctx, const char *filename);
 
 bool
 dataset_load (dataset_t *dataset, const char *filename)
@@ -53,13 +64,17 @@ dataset_load (dataset_t *dataset, const char *filename)
   csv_set_space_func (&csvPsr, is_space);
 
   if (!arena_init (&dataset->strings, (size_t)4 << 30)
-      || !arena_init (&dataset->samples, (size_t)4 << 30))
+      || !arena_init (&dataset->samples, (size_t)4 << 30)
+      || !arena_init (&dataset->images, (size_t)4 << 30)
+      || !arena_init (&dataset->pixels, (size_t)4 << 30))
     {
       fprintf (stderr, "failed to initialize the strings arena.\n");
       goto cleanup;
     }
   ctx.strings = &dataset->strings;
   ctx.samples = &dataset->samples;
+  ctx.images = &dataset->images;
+  ctx.pixels = &dataset->pixels;
 
   while ((n = fread (chunk, 1, CHUNK_SIZE, fp)) > 0)
     {
@@ -113,8 +128,15 @@ parse_flag (const char *s, uint8_t *dst)
 void
 dataset_destroy (dataset_t *ds)
 {
+  //   image_t *imgs = (image_t *)ds->images.base;
+  //   size_t n = ds->images.used / sizeof (image_t);
+  //   for (size_t i = 0; i < n; i++)
+  //     stbi_image_free (imgs[i].imgPixel);
+
   arena_destroy (&ds->samples);
   arena_destroy (&ds->strings);
+  arena_destroy (&ds->images);
+  arena_destroy (&ds->pixels);
   ds->nSamples = 0;
 }
 
@@ -180,12 +202,71 @@ on_row (int c, void *out)
           return;
         }
       *slot = rowCtx->cur;
+
+      // load images.
+      load_image (rowCtx, slot->filename);
+      if (rowCtx->failed)
+        return;
+
       rowCtx->nSamples++;
     }
 
   memset (&rowCtx->cur, 0, sizeof rowCtx->cur);
   rowCtx->row++;
   rowCtx->col = 0;
+}
+
+#define IMG_W 64
+#define IMG_H 64
+#define IMG_C 3
+
+static void
+load_image (ctx_t *ctx, const char *filename)
+{
+  char path[1024];
+  int len = snprintf (path, sizeof path, "../dataset/train/%s", filename);
+  if (len < 0 || (size_t)len >= sizeof path)
+    {
+      fprintf (stderr, "image path too long: %s\n", filename);
+      ctx->failed = true;
+      return;
+    }
+#ifdef NDEBUG
+  printf ("loading ... %s ...\n", path);
+#endif
+
+  int w, h;
+  uint8_t *src = stbi_load (path, &w, &h, NULL, IMG_C);
+  if (!src)
+    {
+      fprintf (stderr, "failed to load %s: %s\n", path, stbi_failure_reason ());
+      ctx->failed = true;
+      return;
+    }
+
+  const size_t bytes = (size_t)IMG_W * IMG_H * IMG_C;
+  uint8_t *dst = arena_allocate (ctx->pixels, bytes, 64);
+  image_t *img = ARENA_PUSH (ctx->images, image_t);
+  if (!dst || !img)
+    {
+      stbi_image_free (src);
+      ctx->failed = true;
+      return;
+    }
+
+  /* non-NULL output: stb writes into our arena slot and returns it (NULL on failure) */
+  uint8_t *res = stbir_resize_uint8_srgb (src, w, h, 0, dst, IMG_W, IMG_H, 0, STBIR_RGB);
+  stbi_image_free (src); /* the only heap buffer, alive for one image at a time */
+  if (!res)
+    {
+      fprintf (stderr, "resize failed for %s\n", path);
+      ctx->failed = true;
+      return;
+    }
+
+  img->width = IMG_W;
+  img->height = IMG_H;
+  img->imgPixel = dst;
 }
 
 static int

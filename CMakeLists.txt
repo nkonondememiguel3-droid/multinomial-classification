@@ -21,7 +21,7 @@ target_include_directories(stb INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/external/"
 add_library(csv STATIC "${CMAKE_CURRENT_SOURCE_DIR}/external/libcsv/libcsv.c")
 target_include_directories(csv PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/external/)
 
-set(SOURCE_FILES main.c loader.c)
+set(SOURCE_FILES main.c loader.c display.c)
 add_executable(${PROJECT_NAME} ${SOURCE_FILES})
 target_include_directories(${PROJECT_NAME} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_link_libraries(${PROJECT_NAME} PRIVATE vmbla stb csv)

@@ -8,14 +8,22 @@
 typedef struct
 {
   const char *filename; /* points into the strings arena */
-  uint8_t *imgPixel;
   uint8_t cat, dog, wild;
 } sample_t;
+
+typedef struct loader
+{
+  int width;
+  int height;
+  uint8_t *imgPixel; // point into pixels arena.
+} image_t;
 
 typedef struct
 {
   arena_t strings; // responsible for holding strings in memory.
   arena_t samples; // responsible for holding the samples in memory. an array of samples.
+  arena_t images;  // an array of images.
+  arena_t pixels;  // a vector of pixels.
   size_t nSamples;
 } dataset_t;
 
